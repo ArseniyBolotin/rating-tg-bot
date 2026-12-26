@@ -1,0 +1,13 @@
+[Unit]
+Description=Check the latest tested Mars release and update the bot
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/mars
+ExecStart=/usr/local/sbin/mars sync
+UMask=0077
+TimeoutStartSec=20min
+PrivateTmp=true
+NoNewPrivileges=true

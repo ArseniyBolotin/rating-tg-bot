@@ -1,0 +1,14 @@
+**
+!requirements.txt
+!src/
+!src/**/*.py
+!src/**/*.sql
+!migrations/
+!migrations/**/*.sql
+!ops/release/run_bot.py
+!ops/release/healthcheck.py
+**/__pycache__/
+**/*.ini
+**/.env*
+**/*.pem
+**/*.key
