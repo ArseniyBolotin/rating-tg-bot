@@ -110,6 +110,9 @@ def migrated_db(db_pool):
     try:
         _run_sql_file(conn, "migrations/V01__init.sql")
         _run_sql_file(conn, "migrations/V02__polls.sql")
+        _run_sql_file(conn, "migrations/V03__seasons.sql")
+        _run_sql_file(conn, "migrations/V04__fix_changelog_trigger.sql")
+        _run_sql_file(conn, "migrations/V05__plain_player_names.sql")
         yield db_pool
     finally:
         db_pool.putconn(conn)
@@ -157,7 +160,7 @@ def _seed_ratings(db_pool, group_id: str, rows: list[tuple[str, float]]):
 @pytest.mark.asyncio
 async def test_rating_handler_end_to_end(migrated_db):
     chat_id = str(123456789)
-    _seed_ratings(migrated_db, chat_id, [("@alice", 1400.0), ("@bob", 1500.0)])
+    _seed_ratings(migrated_db, chat_id, [("alice", 1400.0), ("bob", 1500.0)])
 
     bot = DummyBot()
     update = DummyUpdate(chat_id)

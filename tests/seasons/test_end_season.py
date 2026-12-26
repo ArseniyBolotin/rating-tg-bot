@@ -19,7 +19,7 @@ class TestEndSeasonDB:
     def test_end_season_first_season(self, migrated_db):
         """First season should be numbered 1."""
         group_id = "test-group-1"
-        seed_ratings(migrated_db, group_id, [("@alice", 1500.0), ("@bob", 1400.0)])
+        seed_ratings(migrated_db, group_id, [("alice", 1500.0), ("bob", 1400.0)])
         seed_games(migrated_db, group_id, 5)
 
         season_number, games_count, ratings = db.with_pool(
@@ -29,13 +29,13 @@ class TestEndSeasonDB:
         assert season_number == 1
         assert games_count == 5
         assert len(ratings) == 2
-        assert ratings["@alice"] == 1500.0
-        assert ratings["@bob"] == 1400.0
+        assert ratings["alice"] == 1500.0
+        assert ratings["bob"] == 1400.0
 
     def test_end_season_clears_ratings(self, migrated_db):
         """After end_season, current ratings should be empty."""
         group_id = "test-group-2"
-        seed_ratings(migrated_db, group_id, [("@alice", 1500.0)])
+        seed_ratings(migrated_db, group_id, [("alice", 1500.0)])
         seed_games(migrated_db, group_id, 3)
 
         db.with_pool(migrated_db, db.end_season, group_id)
@@ -47,7 +47,7 @@ class TestEndSeasonDB:
     def test_end_season_saves_results(self, migrated_db):
         """Season results should be retrievable."""
         group_id = "test-group-3"
-        seed_ratings(migrated_db, group_id, [("@alice", 1500.0), ("@bob", 1400.0)])
+        seed_ratings(migrated_db, group_id, [("alice", 1500.0), ("bob", 1400.0)])
         seed_games(migrated_db, group_id, 10)
 
         season_number, _, _ = db.with_pool(migrated_db, db.end_season, group_id)
@@ -59,20 +59,20 @@ class TestEndSeasonDB:
         assert result is not None
         games_count, ratings = result
         assert games_count == 10
-        assert ratings["@alice"] == 1500.0
-        assert ratings["@bob"] == 1400.0
+        assert ratings["alice"] == 1500.0
+        assert ratings["bob"] == 1400.0
 
     def test_end_season_multiple_seasons(self, migrated_db):
         """Multiple seasons should have sequential numbers."""
         group_id = "test-group-4"
 
         # First season
-        seed_ratings(migrated_db, group_id, [("@alice", 1500.0)])
+        seed_ratings(migrated_db, group_id, [("alice", 1500.0)])
         seed_games(migrated_db, group_id, 5)
         season1, games1, _ = db.with_pool(migrated_db, db.end_season, group_id)
 
         # Second season
-        seed_ratings(migrated_db, group_id, [("@bob", 1600.0)])
+        seed_ratings(migrated_db, group_id, [("bob", 1600.0)])
         seed_games(migrated_db, group_id, 8)
         season2, games2, _ = db.with_pool(migrated_db, db.end_season, group_id)
 
@@ -98,10 +98,10 @@ class TestEndSeasonDB:
         group_a = "group-a"
         group_b = "group-b"
 
-        seed_ratings(migrated_db, group_a, [("@alice", 1500.0)])
+        seed_ratings(migrated_db, group_a, [("alice", 1500.0)])
         seed_games(migrated_db, group_a, 5)
 
-        seed_ratings(migrated_db, group_b, [("@bob", 1600.0)])
+        seed_ratings(migrated_db, group_b, [("bob", 1600.0)])
         seed_games(migrated_db, group_b, 3)
 
         season_a, _, _ = db.with_pool(migrated_db, db.end_season, group_a)
@@ -121,7 +121,7 @@ class TestEndSeasonDB:
         games_a, ratings_a = result_a
         games_b, ratings_b = result_b
 
-        assert "@alice" in ratings_a
-        assert "@bob" in ratings_b
+        assert "alice" in ratings_a
+        assert "bob" in ratings_b
         assert games_a == 5
         assert games_b == 3

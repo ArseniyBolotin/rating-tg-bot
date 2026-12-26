@@ -7,6 +7,6 @@ def test_parse_scores_empty():
 
 
 def test_parse_scores_pairs():
-    args = ["@u1", "10", "@u2", "15.5"]
+    args = ["@u1", "10", "u2", "15.5"]
     result = parse_scores(args)
-    assert result == {"@u1": 10.0, "@u2": 15.5}
+    assert result == {"u1": 10.0, "u2": 15.5}

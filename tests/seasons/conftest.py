@@ -8,6 +8,8 @@ import pytest
 import psycopg2
 from psycopg2 import pool as pg_pool
 
+from src.repository import db
+
 
 def _docker_available() -> bool:
     try:
@@ -113,8 +115,8 @@ def _run_sql_file(conn, path: str):
 
 
 @pytest.fixture()
-def migrated_db(db_pool):
-    """Run all migrations including V03 seasons."""
+def legacy_db(db_pool):
+    """Schema immediately before nickname normalization."""
     conn = db_pool.getconn()
     try:
         # Clean up any existing schema first
@@ -125,9 +127,16 @@ def migrated_db(db_pool):
         _run_sql_file(conn, "migrations/V01__init.sql")
         _run_sql_file(conn, "migrations/V02__polls.sql")
         _run_sql_file(conn, "migrations/V03__seasons.sql")
-        yield db_pool
+        _run_sql_file(conn, "migrations/V04__fix_changelog_trigger.sql")
+        return db_pool
     finally:
         db_pool.putconn(conn)
+
+
+@pytest.fixture()
+def migrated_db(legacy_db):
+    db.with_pool(legacy_db, _run_sql_file, "migrations/V05__plain_player_names.sql")
+    return legacy_db
 
 
 def seed_ratings(db_pool, group_id: str, rows: list[tuple[str, float]]):

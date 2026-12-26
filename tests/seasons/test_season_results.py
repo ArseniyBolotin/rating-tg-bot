@@ -27,7 +27,7 @@ class TestGetSeasonResults:
     def test_get_existing_season(self, migrated_db):
         """Should return results for existing season."""
         group_id = "test-group-2"
-        seed_ratings(migrated_db, group_id, [("@alice", 1500.0), ("@bob", 1400.0)])
+        seed_ratings(migrated_db, group_id, [("alice", 1500.0), ("bob", 1400.0)])
         seed_games(migrated_db, group_id, 7)
 
         db.with_pool(migrated_db, db.end_season, group_id)
@@ -38,15 +38,15 @@ class TestGetSeasonResults:
         games_count, ratings = result
         assert games_count == 7
         assert len(ratings) == 2
-        assert ratings["@alice"] == 1500.0
-        assert ratings["@bob"] == 1400.0
+        assert ratings["alice"] == 1500.0
+        assert ratings["bob"] == 1400.0
 
     def test_get_season_wrong_group(self, migrated_db):
         """Should not return results for wrong group."""
         group_a = "group-a"
         group_b = "group-b"
 
-        seed_ratings(migrated_db, group_a, [("@alice", 1500.0)])
+        seed_ratings(migrated_db, group_a, [("alice", 1500.0)])
         seed_games(migrated_db, group_a, 3)
         db.with_pool(migrated_db, db.end_season, group_a)
 
@@ -70,7 +70,7 @@ class TestGetLatestSeason:
     def test_one_season(self, migrated_db):
         """Should return the only season."""
         group_id = "test-group-one"
-        seed_ratings(migrated_db, group_id, [("@alice", 1500.0)])
+        seed_ratings(migrated_db, group_id, [("alice", 1500.0)])
         seed_games(migrated_db, group_id, 3)
         db.with_pool(migrated_db, db.end_season, group_id)
 
@@ -86,7 +86,7 @@ class TestGetLatestSeason:
 
         # Create 3 seasons
         for i in range(3):
-            seed_ratings(migrated_db, group_id, [("@alice", 1500.0 + i * 100)])
+            seed_ratings(migrated_db, group_id, [("alice", 1500.0 + i * 100)])
             seed_games(migrated_db, group_id, i + 1)
             db.with_pool(migrated_db, db.end_season, group_id)
 

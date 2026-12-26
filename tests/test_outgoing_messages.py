@@ -19,19 +19,46 @@ def command(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_score_keeps_player_ids_but_sends_plain_names(command):
+async def test_score_looks_up_saves_and_sends_plain_names(command):
     update, context, with_pool = command
     context.args = ["@Alice_1", "10", "Bob", "8"]
-    with_pool.side_effect = [{"@Alice_1": 1500.0}, None]
+    with_pool.side_effect = [{"Alice_1": 1500.0}, None]
 
     await main.score(update, context)
 
     scores, ratings = with_pool.call_args.args[4:6]
-    assert scores == {"@Alice_1": 10, "Bob": 8}
+    assert list(with_pool.call_args_list[0].args[3]) == ["Alice_1", "Bob"]
+    assert scores == {"Alice_1": 10, "Bob": 8}
     assert ratings.keys() == scores.keys()
     lines = context.bot.send_message.await_args.kwargs["text"].splitlines()
     assert lines[0].startswith("Alice_1 1500 -> ")
     assert lines[1].startswith("Bob ? -> ")
+
+
+@pytest.mark.asyncio
+async def test_score_rejects_duplicate_player_before_writing(command):
+    update, context, with_pool = command
+    context.args = ["@Alice_1", "10", "Bob", "8", "Alice_1", "7"]
+    await main.score(update, context)
+
+    with_pool.assert_not_called()
+    text = context.bot.send_message.await_args.kwargs["text"]
+    assert "Alice_1 указан дважды" in text
+    assert "@" not in text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("username", ["Alice_1", "@Alice_1", None])
+async def test_poll_answer_preserves_account_id_and_stores_plain_name(command, username):
+    update, context, with_pool = command
+    update.poll_answer = SimpleNamespace(
+        poll_id="p", option_ids=[0], user=SimpleNamespace(id=42, username=username)
+    )
+    await main.on_poll_answer(update, context)
+
+    with_pool.assert_called_once_with(
+        None, main.db.upsert_poll_answer, "p", "42", "Alice_1" if username else None, True
+    )
 
 
 @pytest.mark.asyncio

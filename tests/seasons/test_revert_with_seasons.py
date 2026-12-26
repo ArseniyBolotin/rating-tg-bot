@@ -23,8 +23,8 @@ class TestRevertWithSeasons:
 
         # Play a game
         game_id = str(uuid.uuid4())
-        scores = {"@alice": 1.0, "@bob": 2.0}
-        ratings = {"@alice": 1500.0, "@bob": 1550.0}
+        scores = {"alice": 1.0, "bob": 2.0}
+        ratings = {"alice": 1500.0, "bob": 1550.0}
 
         db.with_pool(
             migrated_db,
@@ -42,10 +42,10 @@ class TestRevertWithSeasons:
         )
 
         # Both players should be deleted (no previous ratings)
-        assert "@alice" in result
-        assert "@bob" in result
-        assert result["@alice"] is None
-        assert result["@bob"] is None
+        assert "alice" in result
+        assert "bob" in result
+        assert result["alice"] is None
+        assert result["bob"] is None
 
     def test_revert_preserves_previous_rating(self, migrated_db):
         """Revert should restore previous rating if exists."""
@@ -53,8 +53,8 @@ class TestRevertWithSeasons:
 
         # Play first game
         game1_id = str(uuid.uuid4())
-        scores1 = {"@alice": 1.0}
-        ratings1 = {"@alice": 1500.0}
+        scores1 = {"alice": 1.0}
+        ratings1 = {"alice": 1500.0}
         db.with_pool(
             migrated_db,
             db.save_game_results,
@@ -67,8 +67,8 @@ class TestRevertWithSeasons:
 
         # Play second game
         game2_id = str(uuid.uuid4())
-        scores2 = {"@alice": 1.0}
-        ratings2 = {"@alice": 1550.0}
+        scores2 = {"alice": 1.0}
+        ratings2 = {"alice": 1550.0}
         db.with_pool(
             migrated_db,
             db.save_game_results,
@@ -84,14 +84,14 @@ class TestRevertWithSeasons:
             migrated_db, db.revert_last_game, group_id, season_number=None
         )
 
-        assert result["@alice"] == 1500.0
+        assert result["alice"] == 1500.0
 
     def test_revert_after_season_end_no_games(self, migrated_db):
         """After season ends with no new games, revert should return empty."""
         group_id = "test-revert-3"
 
         # Play games and end season
-        seed_ratings(migrated_db, group_id, [("@alice", 1500.0)])
+        seed_ratings(migrated_db, group_id, [("alice", 1500.0)])
         seed_games(migrated_db, group_id, 3)
         db.with_pool(migrated_db, db.end_season, group_id)
 
@@ -114,8 +114,8 @@ class TestChangelogWithSeasons:
         group_id = "test-changelog-1"
 
         game_id = str(uuid.uuid4())
-        scores = {"@alice": 1.0}
-        ratings = {"@alice": 1500.0}
+        scores = {"alice": 1.0}
+        ratings = {"alice": 1500.0}
         db.with_pool(
             migrated_db,
             db.save_game_results,
@@ -147,8 +147,8 @@ class TestChangelogWithSeasons:
 
         # Play a game
         game_id = str(uuid.uuid4())
-        scores = {"@alice": 1.0}
-        ratings = {"@alice": 1500.0}
+        scores = {"alice": 1.0}
+        ratings = {"alice": 1500.0}
         db.with_pool(
             migrated_db,
             db.save_game_results,

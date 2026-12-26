@@ -36,17 +36,30 @@ async def send_message(update: Update, context: ContextTypes.DEFAULT_TYPE, text:
     )
 
 
-def parse_scores(args: list[str] | None) -> dict:
-    """
-    expected format:
-    @nickname1 score1
-    @nickname2 score2
+def player_name(nickname: str) -> str:
+    """Keep the original spelling, excluding Telegram's mention prefix."""
+    return nickname.lstrip("@")
 
-    TODO: resolve nickname change
-    """
+
+def parse_scores(args: list[str] | None) -> dict[str, float]:
+    """Accept both /score player 10 and /score @player 10."""
     if not args:
         return {}
-    return {k: float(v) for k, v in zip(args[::2], args[1::2])}
+    if len(args) % 2:
+        raise ValueError("Укажите очки для каждого игрока.")
+
+    scores = {}
+    for nickname, value in zip(args[::2], args[1::2]):
+        name = player_name(nickname)
+        if not name:
+            raise ValueError("Укажите ник игрока.")
+        if name in scores:
+            raise ValueError(f"Игрок {name} указан дважды. Партия не сохранена.")
+        try:
+            scores[name] = float(value)
+        except ValueError:
+            raise ValueError(f"Укажите очки игрока {name} числом.") from None
+    return scores
 
 
 def build_poll_question(args: list[str] | None) -> str:
@@ -60,7 +73,14 @@ async def score(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # TODO: resolve group id change (chat migration to supergroup) and  user id change
 
     chat_id = str(update.effective_chat.id)
-    scores = parse_scores(context.args)
+    try:
+        scores = parse_scores(context.args)
+    except ValueError as exc:
+        await send_message(update, context, str(exc))
+        return
+    if len(scores) < 2:
+        await send_message(update, context, "Укажите хотя бы двух игроков и их очки.")
+        return
 
     game_id = str(uuid.uuid4())
     db_pool = context.application.bot_data.get("db_pool")
@@ -169,13 +189,13 @@ async def poll(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def on_poll_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
     pa = update.poll_answer
-    if not pa:
+    if not pa or not pa.user:
         return
     poll_id = pa.poll_id
     user = pa.user
     option_ids = set(pa.option_ids or [])
 
-    nickname = f"@{user.username}" if user and user.username else None
+    nickname = player_name(user.username) if user.username else None
     is_accepted = constants.ACCEPT_OPTION_INDEX in option_ids
 
     db_pool = context.application.bot_data.get("db_pool")

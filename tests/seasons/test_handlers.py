@@ -75,7 +75,7 @@ class TestEndSeasonHandler:
         user_id = 111
         group_id = str(chat_id)
 
-        seed_ratings(migrated_db, group_id, [("@alice", 1500.0), ("@bob", 1400.0)])
+        seed_ratings(migrated_db, group_id, [("alice", 1500.0), ("bob", 1400.0)])
         seed_games(migrated_db, group_id, 5)
 
         bot = DummyBot()
@@ -130,7 +130,7 @@ class TestSeasonHandler:
         group_id = str(chat_id)
         user_id = 111
 
-        seed_ratings(migrated_db, group_id, [("@alice", 1500.0)])
+        seed_ratings(migrated_db, group_id, [("alice", 1500.0)])
         seed_games(migrated_db, group_id, 3)
 
         # End season as admin
@@ -160,7 +160,7 @@ class TestSeasonHandler:
         user_id = 111
 
         # Create season 1
-        seed_ratings(migrated_db, group_id, [("@alice", 1500.0)])
+        seed_ratings(migrated_db, group_id, [("alice", 1500.0)])
         seed_games(migrated_db, group_id, 2)
         bot1 = DummyBot()
         update1 = DummyUpdate(chat_id, user_id, username="testadmin")
@@ -168,7 +168,7 @@ class TestSeasonHandler:
         await main.end_season(update1, context1)
 
         # Create season 2
-        seed_ratings(migrated_db, group_id, [("@bob", 1600.0)])
+        seed_ratings(migrated_db, group_id, [("bob", 1600.0)])
         seed_games(migrated_db, group_id, 4)
         bot2 = DummyBot()
         update2 = DummyUpdate(chat_id, user_id, username="testadmin")
