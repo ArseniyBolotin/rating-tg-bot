@@ -1,6 +1,7 @@
 import math
 import logging
 import random
+import re
 import uuid
 
 from psycopg2 import pool
@@ -23,6 +24,18 @@ logging.basicConfig(
 )
 
 
+def without_mentions(text: str) -> str:
+    """Remove @ before handles in outgoing text, preserving email addresses."""
+    return re.sub(r"(?<!\w)@+(?=\w)", "", text)
+
+
+async def send_message(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str):
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=without_mentions(text),
+    )
+
+
 def parse_scores(args: list[str] | None) -> dict:
     """
     expected format:
@@ -39,7 +52,7 @@ def parse_scores(args: list[str] | None) -> dict:
 def build_poll_question(args: list[str] | None) -> str:
     if not args:
         return constants.DEFAULT_POLL_QUESTION
-    custom = " ".join(args).strip()
+    custom = without_mentions(" ".join(args).strip())
     return custom if custom else constants.DEFAULT_POLL_QUESTION
 
 
@@ -66,8 +79,9 @@ async def score(update: Update, context: ContextTypes.DEFAULT_TYPE):
         season_number=None,
     )
 
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
+    await send_message(
+        update,
+        context,
         text="\n".join(
             (
                 f"{user_id} {math.floor(ratings[user_id]) if user_id in ratings else '?'} -> {math.floor(rating)} ({math.floor(rating) - math.floor(ratings[user_id]) if user_id in ratings else '?'})"
@@ -84,16 +98,14 @@ async def rating(update: Update, context: ContextTypes.DEFAULT_TYPE):
     ratings_list = [(rating, user_id) for (user_id, rating) in ratings.items()]
 
     if len(ratings_list) == 0:
-        await context.bot.send_message(
-            chat_id=update.effective_chat.id,
-            text="Нет актуальных рейтингов",
-        )
+        await send_message(update, context, "Нет актуальных рейтингов")
         return
 
     ratings_list.sort(reverse=True)
 
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
+    await send_message(
+        update,
+        context,
         text="\n".join(
             (f"{user_id} {math.floor(rating)}" for (rating, user_id) in ratings_list)
         ),
@@ -128,10 +140,7 @@ async def shuffle(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     random.shuffle(selected)
     text += "\n".join(selected)
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
-        text=text,
-    )
+    await send_message(update, context, text)
 
 
 async def poll(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -185,20 +194,14 @@ async def revert(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if latest_season:
         last_game_ts = db.with_pool(db_pool, db.get_last_game_created_at, chat_id)
         if last_game_ts is None or last_game_ts < latest_season["created_at"]:
-            await context.bot.send_message(
-                chat_id=update.effective_chat.id,
-                text="Нельзя откатить игру через границу сезона",
-            )
+            await send_message(update, context, "Нельзя откатить игру через границу сезона")
             return
 
     # Current season changelog entries have season_number = NULL
     previous = db.with_pool(db_pool, db.revert_last_game, chat_id, season_number=None)
 
     if not previous:
-        await context.bot.send_message(
-            chat_id=update.effective_chat.id,
-            text="Нет игр для отката",
-        )
+        await send_message(update, context, "Нет игр для отката")
         return
 
     # Sort: numeric ratings descending first, then None (deleted) last
@@ -207,8 +210,9 @@ async def revert(update: Update, context: ContextTypes.DEFAULT_TYPE):
         key=lambda item: (item[1] is None, -item[1] if item[1] is not None else 0)
     )
 
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
+    await send_message(
+        update,
+        context,
         text="\n".join(
             (
                 (
@@ -247,10 +251,7 @@ async def is_user_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> b
 async def end_season(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """End current season (admin only). Saves ratings and starts fresh."""
     if not await is_user_admin(update, context):
-        await context.bot.send_message(
-            chat_id=update.effective_chat.id,
-            text="Только админ может завершить сезон",
-        )
+        await send_message(update, context, "Только админ может завершить сезон")
         return
 
     chat_id = str(update.effective_chat.id)
@@ -259,18 +260,16 @@ async def end_season(update: Update, context: ContextTypes.DEFAULT_TYPE):
     season_number, games_count, ratings = db.with_pool(db_pool, db.end_season, chat_id)
 
     if not ratings:
-        await context.bot.send_message(
-            chat_id=update.effective_chat.id,
-            text="Нет рейтингов для сохранения",
-        )
+        await send_message(update, context, "Нет рейтингов для сохранения")
         return
 
     # Sort ratings descending
     ratings_list = [(rating, uid) for (uid, rating) in ratings.items()]
     ratings_list.sort(reverse=True)
 
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
+    await send_message(
+        update,
+        context,
         text=f"🏆 Сезон #{season_number} завершён!\nИгр сыграно: {games_count}\n\nИтоговые результаты:\n"
         + "\n".join(
             f"{i+1}. {uid} — {math.floor(rating)}"
@@ -288,46 +287,35 @@ async def season(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Show latest season info
         latest = db.with_pool(db_pool, db.get_latest_season, chat_id)
         if not latest:
-            await context.bot.send_message(
-                chat_id=update.effective_chat.id,
-                text="Нет завершённых сезонов",
-            )
+            await send_message(update, context, "Нет завершённых сезонов")
             return
         season_number = latest["season_number"]
     else:
         try:
             season_number = int(context.args[0])
         except ValueError:
-            await context.bot.send_message(
-                chat_id=update.effective_chat.id,
-                text="Укажите номер сезона: /season <номер>",
-            )
+            await send_message(update, context, "Укажите номер сезона: /season <номер>")
             return
 
     result = db.with_pool(db_pool, db.get_season_results, chat_id, season_number)
 
     if result is None:
-        await context.bot.send_message(
-            chat_id=update.effective_chat.id,
-            text=f"Сезон #{season_number} не найден",
-        )
+        await send_message(update, context, f"Сезон #{season_number} не найден")
         return
 
     games_count, ratings = result
 
     if not ratings:
-        await context.bot.send_message(
-            chat_id=update.effective_chat.id,
-            text=f"Сезон #{season_number} пуст",
-        )
+        await send_message(update, context, f"Сезон #{season_number} пуст")
         return
 
     # Sort ratings descending
     ratings_list = [(rating, uid) for (uid, rating) in ratings.items()]
     ratings_list.sort(reverse=True)
 
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
+    await send_message(
+        update,
+        context,
         text=f"🏆 Сезон #{season_number}\nИгр сыграно: {games_count}\n\n"
         + "\n".join(
             f"{i+1}. {uid} — {math.floor(rating)}"

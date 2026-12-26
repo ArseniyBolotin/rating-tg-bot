@@ -88,8 +88,7 @@ class TestEndSeasonHandler:
         text = bot.messages[0][1]
         assert "Сезон #1 завершён" in text
         assert "Игр сыграно: 5" in text
-        assert "@alice" in text
-        assert "@bob" in text
+        assert text.splitlines()[-2:] == ["1. alice — 1500", "2. bob — 1400"]
 
     @pytest.mark.asyncio
     async def test_end_season_no_ratings(self, migrated_db):
@@ -151,7 +150,7 @@ class TestSeasonHandler:
         text = bot.messages[0][1]
         assert "Сезон #1" in text
         assert "Игр сыграно: 3" in text
-        assert "@alice" in text
+        assert text.endswith("1. alice — 1500")
 
     @pytest.mark.asyncio
     async def test_season_by_number(self, migrated_db):
@@ -186,8 +185,8 @@ class TestSeasonHandler:
         assert len(bot.messages) == 1
         text = bot.messages[0][1]
         assert "Сезон #1" in text
-        assert "@alice" in text
-        assert "@bob" not in text
+        assert text.endswith("1. alice — 1500")
+        assert "bob" not in text
 
     @pytest.mark.asyncio
     async def test_season_not_found(self, migrated_db):

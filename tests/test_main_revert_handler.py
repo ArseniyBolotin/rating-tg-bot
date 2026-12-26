@@ -83,10 +83,7 @@ async def test_revert_handler_with_result(monkeypatch):
 
     await main.revert(update, context)
 
-    assert bot.messages
-    text = bot.messages[0][1]
-    assert "@a" in text and "1500" in text
-    assert "@b" in text and "удален" in text
+    assert bot.messages == [(123, "a 1500\nb удален")]
 
 
 

@@ -165,8 +165,4 @@ async def test_rating_handler_end_to_end(migrated_db):
 
     await main.rating(update, context)
 
-    assert bot.messages, "No message sent by handler"
-    text = bot.messages[0][1]
-    # Expect ratings sorted descending, both users present
-    assert "@bob" in text and "1500" in text
-    assert "@alice" in text and "1400" in text
+    assert bot.messages == [(chat_id, "bob 1500\nalice 1400")]
