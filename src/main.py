@@ -18,6 +18,7 @@ from telegram.ext import (
 
 from .config import load_config
 from . import constants
+from .game_scores import CORPORATIONS, CORPORATION_HELP, PlayerScore, read_corporation
 from .rating_button import rating_keyboard
 from .rating_systems.multielo import MultiEloRS
 from .repository import db
@@ -57,37 +58,38 @@ def player_name(nickname: str) -> str:
 
 
 SCORE_HELP = (
-    "Укажите число поколений перед игроками (целое число больше нуля).\n"
-    "/score 10 Alice 67 Bob 64\n"
+    "Сначала укажите число поколений (целое число больше нуля).\n"
+    "Для каждого игрока нужны ник, очки и корпорация.\n"
+    "/score 10 Alice 67 Ecoline Bob 64 Mining Guild\n"
     "Дату и пометку «нерейтинговая» можно добавить по отдельности или вместе.\n"
-    "/score 05.12.2026 10 нерейтинговая Alice 67 Bob 64"
+    "/score 05.12.2026 10 нерейтинговая Alice 67 Эколайн Bob 64 Гелион\n\n"
+    + CORPORATION_HELP
 )
 
 
-def parse_scores(args: list[str] | None) -> dict[str, float]:
-    """Parse the player / points pairs after the game details."""
-    if not args:
-        return {}
-    if len(args) % 2:
-        raise ValueError("Укажите очки для каждого игрока.")
-
+def parse_scores(args: list[str] | None) -> dict[str, PlayerScore]:
+    """Bind each corporation to the player before sorting by score or rating."""
+    fields = args or []
     scores = {}
-    for nickname, value in zip(args[::2], args[1::2]):
-        name = player_name(nickname)
+    i = 0
+    while i < len(fields):
+        name = player_name(fields[i])
         if not name:
             raise ValueError("Укажите ник игрока.")
         if name in scores:
             raise ValueError(f"Игрок {name} указан дважды. Партия не сохранена.")
         try:
-            scores[name] = float(value)
-            if not math.isfinite(scores[name]):
+            points = float(fields[i + 1])
+            if not math.isfinite(points):
                 raise ValueError
-        except ValueError:
+        except (ValueError, IndexError):
             raise ValueError(f"Укажите очки игрока {name} числом.") from None
+        code, i = read_corporation(fields, i + 2, name)
+        scores[name] = PlayerScore(points, code)
     return scores
 
 
-def parse_game(args: list[str] | None) -> tuple[int, date | None, bool, dict[str, float]]:
+def parse_game(args: list[str] | None) -> tuple[int, date | None, bool, dict[str, PlayerScore]]:
     played_on = None
     rated = True
     fields = []
@@ -116,7 +118,7 @@ def parse_game(args: list[str] | None) -> tuple[int, date | None, bool, dict[str
         raise ValueError(SCORE_HELP)
     scores = parse_scores(fields[1:])
     if len(scores) < 2:
-        raise ValueError("Укажите хотя бы двух игроков и их очки.\n" + SCORE_HELP)
+        raise ValueError("Укажите хотя бы двух игроков.\n" + SCORE_HELP)
     return generations, played_on, rated, scores
 
 
@@ -141,7 +143,8 @@ async def score(update: Update, context: ContextTypes.DEFAULT_TYPE):
     new_ratings = None
     if rated:
         ratings = db.with_pool(db_pool, db.get_ratings, chat_id, scores.keys())
-        new_ratings = MultiEloRS().calc_ratings(scores, ratings)
+        points = {name: result.points for name, result in scores.items()}
+        new_ratings = MultiEloRS().calc_ratings(points, ratings)
 
     # Changelog entries for the ongoing season are stored with season_number = NULL
     # They get assigned a season_number when end_season is called
@@ -163,8 +166,8 @@ async def score(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if new_ratings is None:
         details.append("Нерейтинговая партия")
         lines = [
-            f"{name} {points:g}"
-            for name, points in sorted(scores.items(), key=lambda item: -item[1])
+            f"{name} {result.points:g} · {CORPORATIONS[result.corporation]}"
+            for name, result in sorted(scores.items(), key=lambda item: -item[1].points)
         ]
     else:
         lines = []
@@ -172,7 +175,8 @@ async def score(update: Update, context: ContextTypes.DEFAULT_TYPE):
             old = math.floor(ratings[name]) if name in ratings else None
             value = math.floor(rating)
             change = value - old if old is not None else "?"
-            lines.append(f"{name} {old if old is not None else '?'} -> {value} ({change})")
+            label = CORPORATIONS[scores[name].corporation]
+            lines.append(f"{name} {old if old is not None else '?'} -> {value} ({change}) · {label}")
     await send_message(update, context, "\n".join([*lines, " · ".join(details)]))
 
 

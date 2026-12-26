@@ -21,7 +21,7 @@ async def test_score_uses_one_history_with_or_without_at(migrated_db, first, sec
         bot=AsyncMock(), application=SimpleNamespace(bot_data={"db_pool": migrated_db})
     )
     for prefix in (first, second):
-        context.args = ["9", prefix + "Alice", "3.3", prefix + "bob", "2.2", prefix + "cat", "1.1"]
+        context.args = f"9 {prefix}Alice 3.3 UNMI {prefix}bob 2.2 Helion {prefix}cat 1.1 Ecoline".split()
         await main.score(update, context)
         text = context.bot.send_message.await_args.kwargs["text"]
         assert "@" not in text
@@ -41,7 +41,7 @@ async def test_score_uses_one_history_with_or_without_at(migrated_db, first, sec
 def test_migration_preserves_games_seasons_ratings_and_poll_accounts(legacy_db):
     conn = legacy_db.getconn()
     try:
-        # Seed V04 directly. The current bot's writes require V06.
+        # Seed V04 directly. The current bot's writes require newer migrations.
         with conn, conn.cursor() as cur:
             cur.execute("""
                 INSERT INTO rating.games(group_id, game_id) VALUES ('g','old'), ('g','new');

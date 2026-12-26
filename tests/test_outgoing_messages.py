@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from src import main
+from src.game_scores import PlayerScore
 
 
 @pytest.fixture
@@ -21,33 +22,57 @@ def command(monkeypatch):
 @pytest.mark.asyncio
 async def test_score_looks_up_saves_and_sends_plain_names(command):
     update, context, with_pool = command
-    context.args = ["9", "@Alice_1", "10", "Bob", "8"]
+    context.args = "9 @Alice_1 10 Эколайн Bob 8 Mining Guild".split()
     with_pool.side_effect = [{"Alice_1": 1500.0}, None]
 
     await main.score(update, context)
 
     scores, ratings = with_pool.call_args.args[4:6]
     assert list(with_pool.call_args_list[0].args[3]) == ["Alice_1", "Bob"]
-    assert scores == {"Alice_1": 10, "Bob": 8}
+    assert scores == {"Alice_1": PlayerScore(10, "ecoline"), "Bob": PlayerScore(8, "mining_guild")}
     assert ratings.keys() == scores.keys()
     assert with_pool.call_args.kwargs["played_on"] is None
     assert with_pool.call_args.kwargs["generations"] == 9
     lines = context.bot.send_message.await_args.kwargs["text"].splitlines()
     assert lines[0].startswith("Alice_1 1500 -> ")
     assert lines[1].startswith("Bob ? -> ")
+    assert lines[0].endswith(" · Ecoline")
+    assert lines[1].endswith(" · Mining Guild")
     assert lines[2] == "Поколений: 9"
 
 
 @pytest.mark.asyncio
 async def test_score_rejects_duplicate_player_before_writing(command):
     update, context, with_pool = command
-    context.args = ["10", "@Alice_1", "10", "Bob", "8", "Alice_1", "7"]
+    context.args = "10 @Alice_1 10 Ecoline Bob 8 Helion Alice_1 7 UNMI".split()
     await main.score(update, context)
 
     with_pool.assert_not_called()
     text = context.bot.send_message.await_args.kwargs["text"]
     assert "Alice_1 указан дважды" in text
     assert "@" not in text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("flag", ["", "нерейтинговая"])
+@pytest.mark.parametrize("players,missing", [
+    ("Alice 10 Bob 8", "Alice"),
+    ("Alice 10 Bob 8 Helion", "Alice"),
+    ("Alice 10 Ecoline Bob 8", "Bob"),
+    ("Alice 10 Ecoline Bob 8 Неведомая", "Bob"),
+    ("Alice 10 Ecoline Bob 8 -", "Bob"),
+    ("Alice 10 Ecoline Bob 8 42", "Bob"),
+    ("Alice 10 Ecoline Bob 8 @Helion 6 UNMI", "Bob"),
+    ("Alice 10 Ecoline Bob 8 Helion Carol 5", "Carol"),
+])
+async def test_score_requires_each_corporation_before_db(command, flag, players, missing):
+    update, context, with_pool = command
+    context.args = f"01.02.2024 9 {flag} {players}".split()
+    await main.score(update, context)
+    with_pool.assert_not_called()
+    text = context.bot.send_message.await_args.kwargs["text"]
+    assert f"корпорацию игрока {missing}" in text
+    assert "/score 10" in text and "Mining Guild" in text
 
 
 @pytest.mark.asyncio
@@ -58,7 +83,7 @@ async def test_score_rejects_duplicate_player_before_writing(command):
 ])
 async def test_invalid_game_details_never_touch_db(command, prefix):
     update, context, with_pool = command
-    context.args = prefix.split() + ["Alice", "10", "Bob", "8"]
+    context.args = prefix.split() + "Alice 10 Ecoline Bob 8 Helion".split()
     await main.score(update, context)
     with_pool.assert_not_called()
     message = context.bot.send_message.await_args.kwargs["text"]
@@ -69,15 +94,17 @@ async def test_invalid_game_details_never_touch_db(command, prefix):
 @pytest.mark.asyncio
 async def test_unrated_without_date_skips_elo(command, monkeypatch):
     update, context, with_pool = command
-    context.args = "10 Нерейтинговая @Alice 7.5 Bob 8".split()
+    context.args = "10 Нерейтинговая @Alice 7.5 CrediCor Bob 8 Фоболог".split()
     monkeypatch.setattr(main, "MultiEloRS", Mock(side_effect=AssertionError))
     await main.score(update, context)
     assert with_pool.call_count == 1
     assert with_pool.call_args.args[1] is main.db.save_game_results
-    assert with_pool.call_args.args[4:] == ({"Alice": 7.5, "Bob": 8}, None)
+    assert with_pool.call_args.args[4:] == (
+        {"Alice": PlayerScore(7.5, "credicor"), "Bob": PlayerScore(8, "phobolog")}, None
+    )
     assert with_pool.call_args.kwargs["played_on"] is None
     text = context.bot.send_message.await_args.kwargs["text"]
-    assert text == "Bob 8\nAlice 7.5\nПоколений: 10 · Нерейтинговая партия"
+    assert text == "Bob 8 · PhoboLog\nAlice 7.5 · CrediCor\nПоколений: 10 · Нерейтинговая партия"
 
 
 @pytest.mark.asyncio

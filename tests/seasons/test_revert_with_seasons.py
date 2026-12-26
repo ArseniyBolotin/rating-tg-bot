@@ -11,6 +11,7 @@ _sys.path.insert(
 )
 
 from src.repository import db
+from src.game_scores import PlayerScore
 from .conftest import seed_ratings, seed_games
 
 
@@ -23,7 +24,7 @@ class TestRevertWithSeasons:
 
         # Play a game
         game_id = str(uuid.uuid4())
-        scores = {"alice": 1.0, "bob": 2.0}
+        scores = {"alice": PlayerScore(1, "ecoline"), "bob": PlayerScore(2, "thorgate")}
         ratings = {"alice": 1500.0, "bob": 1550.0}
 
         db.with_pool(
@@ -54,7 +55,7 @@ class TestRevertWithSeasons:
 
         # Play first game
         game1_id = str(uuid.uuid4())
-        scores1 = {"alice": 1.0}
+        scores1 = {"alice": PlayerScore(1, "ecoline")}
         ratings1 = {"alice": 1500.0}
         db.with_pool(
             migrated_db,
@@ -69,7 +70,7 @@ class TestRevertWithSeasons:
 
         # Play second game
         game2_id = str(uuid.uuid4())
-        scores2 = {"alice": 1.0}
+        scores2 = {"alice": PlayerScore(1, "helion")}
         ratings2 = {"alice": 1550.0}
         db.with_pool(
             migrated_db,
@@ -117,7 +118,7 @@ class TestChangelogWithSeasons:
         group_id = "test-changelog-1"
 
         game_id = str(uuid.uuid4())
-        scores = {"alice": 1.0}
+        scores = {"alice": PlayerScore(1, "ecoline")}
         ratings = {"alice": 1500.0}
         db.with_pool(
             migrated_db,
@@ -151,7 +152,7 @@ class TestChangelogWithSeasons:
 
         # Play a game
         game_id = str(uuid.uuid4())
-        scores = {"alice": 1.0}
+        scores = {"alice": PlayerScore(1, "ecoline")}
         ratings = {"alice": 1500.0}
         db.with_pool(
             migrated_db,

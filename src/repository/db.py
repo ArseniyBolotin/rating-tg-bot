@@ -3,6 +3,8 @@ from datetime import date
 import psycopg2.extensions
 import psycopg2.extras
 
+from ..game_scores import PlayerScore
+
 
 GAMES_SQL = {
     "INSERT_GAME": open("src/repository/sql/games/insert_game.sql", "r").read(),
@@ -72,7 +74,7 @@ def save_game_results(
     connection: psycopg2.extensions.connection,
     group_id: str,
     game_id: str,
-    scores: dict,
+    scores: dict[str, PlayerScore],
     ratings: dict | None,
     season_number: int | None = None,
     *,
@@ -82,15 +84,16 @@ def save_game_results(
     """Store the game atomically. None for ratings means an unrated game."""
     if not isinstance(generations, int) or generations < 1:
         raise ValueError("A positive generation count is required")
+    score_rows = [
+        (group_id, game_id, name, result.points, result.corporation)
+        for name, result in scores.items()
+    ]
     with connection.cursor() as cursor:
         cursor.execute(
             GAMES_SQL["INSERT_GAME"],
             (group_id, game_id, played_on, ratings is not None, generations),
         )
 
-        score_rows = [
-            (group_id, game_id, user_id, score) for (user_id, score) in scores.items()
-        ]
         psycopg2.extras.execute_values(cursor, GAMES_SQL["INSERT_SCORES"], score_rows)
 
         if ratings is None:

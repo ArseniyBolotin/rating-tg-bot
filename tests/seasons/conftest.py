@@ -137,6 +137,7 @@ def legacy_db(db_pool):
 def migrated_db(legacy_db):
     db.with_pool(legacy_db, _run_sql_file, "migrations/V05__plain_player_names.sql")
     db.with_pool(legacy_db, _run_sql_file, "migrations/V06__game_details.sql")
+    db.with_pool(legacy_db, _run_sql_file, "migrations/V07__player_corporations.sql")
     return legacy_db
 
 
