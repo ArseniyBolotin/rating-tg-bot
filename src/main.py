@@ -11,10 +11,12 @@ from telegram.ext import (
     ContextTypes,
     CommandHandler,
     PollAnswerHandler,
+    filters,
 )
 
 from .config import load_config
 from . import constants
+from .rating_button import rating_keyboard
 from .rating_systems.multielo import MultiEloRS
 from .repository import db
 
@@ -33,6 +35,16 @@ async def send_message(update: Update, context: ContextTypes.DEFAULT_TYPE, text:
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=without_mentions(text),
+        reply_markup=await rating_keyboard(update, context),
+    )
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await send_message(
+        update,
+        context,
+        "Откройте рейтинг под сообщением или в меню бота, "
+        "чтобы сравнить игроков на графике и посмотреть историю партий.",
     )
 
 
@@ -174,6 +186,7 @@ async def poll(update: Update, context: ContextTypes.DEFAULT_TYPE):
         options=options,
         is_anonymous=False,
         allows_multiple_answers=False,
+        reply_markup=await rating_keyboard(update, context),
     )
 
     db_pool = context.application.bot_data.get("db_pool")
@@ -369,6 +382,7 @@ if __name__ == "__main__":
     end_season_handler = CommandHandler("end_season", end_season)
     season_handler = CommandHandler("season", season)
 
+    application.add_handler(CommandHandler("start", start, filters=filters.ChatType.PRIVATE))
     application.add_handler(rating_handler)
     application.add_handler(score_handler)
     application.add_handler(shuffle_handler)

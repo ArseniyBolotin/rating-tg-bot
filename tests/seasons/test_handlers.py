@@ -19,7 +19,7 @@ class DummyBot:
     def __init__(self):
         self.messages = []
 
-    async def send_message(self, chat_id, text):
+    async def send_message(self, chat_id, text, *, reply_markup=None):
         self.messages.append((chat_id, text))
 
 
