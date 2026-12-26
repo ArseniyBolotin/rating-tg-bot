@@ -11,7 +11,7 @@ assert not Path("config.ini").exists()
 assert callable(rating) and callable(season)
 assert Path("src/repository/sql/ratings/retrieve_chat_ratings.sql").is_file()
 assert Path("migrations/V07__player_corporations.sql").is_file()
-generations, day, rated, scores = parse_game("29.02.2024 9 нерейтинговая A 2 Эколайн B 1 Mining Guild".split())
+generations, day, rated, scores = parse_game("29.02.2024 9 нерейтинговая A 2 eco B 1 MG".split())
 assert generations == 9 and day.isoformat() == "2024-02-29" and not rated and len(scores) == 2
 assert scores["A"].corporation == "ecoline" and scores["B"].corporation == "mining_guild"
 for path in ("run_bot.py", "healthcheck.py"):

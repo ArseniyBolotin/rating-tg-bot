@@ -64,6 +64,9 @@ async def test_score_rejects_duplicate_player_before_writing(command):
     ("Alice 10 Ecoline Bob 8 42", "Bob"),
     ("Alice 10 Ecoline Bob 8 @Helion 6 UNMI", "Bob"),
     ("Alice 10 Ecoline Bob 8 Helion Carol 5", "Carol"),
+    ("Alice 10 ic Bob 8 th", "Bob"),
+    ("Alice 10 @cc 8 mg", "Alice"),
+    ("Alice 10 cre Bob 8 pho", "Alice"),
 ])
 async def test_score_requires_each_corporation_before_db(command, flag, players, missing):
     update, context, with_pool = command
@@ -72,7 +75,8 @@ async def test_score_requires_each_corporation_before_db(command, flag, players,
     with_pool.assert_not_called()
     text = context.bot.send_message.await_args.kwargs["text"]
     assert f"корпорацию игрока {missing}" in text
-    assert "/score 10" in text and "Mining Guild" in text
+    assert "/score 10" in text and "Mining Guild · mg, ming" in text
+    assert "Партия не сохранена" in text
 
 
 @pytest.mark.asyncio

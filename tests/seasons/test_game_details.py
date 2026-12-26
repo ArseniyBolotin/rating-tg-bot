@@ -65,7 +65,7 @@ async def test_score_then_undo_backdated_unrated_game(migrated_db):
     context = SimpleNamespace(
         bot=AsyncMock(), application=SimpleNamespace(bot_data={"db_pool": pool})
     )
-    context.args = "2024-06-15 9 Alice 63 Эколайн Bob 51 Mining Guild".split()
+    context.args = "2024-06-15 9 Alice 63 eco Bob 51 MING".split()
     await main.score(update, context)
     ratings = db.with_pool(pool, db.get_chat_ratings, "-123")
     changelog = "SELECT * FROM rating.ratings_changelog ORDER BY increment"
@@ -76,7 +76,7 @@ async def test_score_then_undo_backdated_unrated_game(migrated_db):
         ("Alice", 63, "ecoline"), ("Bob", 51, "mining_guild"),
     ]
 
-    context.args = "01.02.2024 11 нерейтинговая Alice 53 UNMI Guest 65 Saturn Systems".split()
+    context.args = "01.02.2024 11 нерейтинговая Alice 53 un Guest 65 sat".split()
     await main.score(update, context)
     assert query(pool, "SELECT played_on, generations, is_rated FROM rating.games ORDER BY increment") == [
         (date(2024, 6, 15), 9, True), (date(2024, 2, 1), 11, False),

@@ -3,12 +3,31 @@ from datetime import date
 import pytest
 
 from src.main import parse_game, parse_scores
-from src.game_scores import CORPORATIONS, PlayerScore
+from src.game_scores import CORPORATIONS, CORPORATION_HELP, PlayerScore
 
 
 def test_parse_scores_empty():
     assert parse_scores(None) == {}
     assert parse_scores([]) == {}
+
+
+@pytest.mark.parametrize("code,aliases", [
+    ("credicor", "cc cred"), ("ecoline", "ecl eco"), ("helion", "hel heln"),
+    ("interplanetary_cinematics", "cine ic ipc"), ("inventrix", "inv invt"),
+    ("mining_guild", "mg ming"), ("phobolog", "pho phob"), ("saturn_systems", "sat ss"),
+    ("teractor", "ter tera"), ("tharsis_republic", "thar tr"), ("thorgate", "tho"),
+    ("unmi", "un unmi"),
+])
+def test_legacy_short_codes_and_help(code, aliases):
+    assert f"{CORPORATIONS[code]} · {', '.join(aliases.split())}" in CORPORATION_HELP.splitlines()
+    for alias in aliases.split():
+        _, _, _, scores = parse_game(f"9 A 71.5 {alias.upper()} @B 73 Mining Guild".split())
+        assert scores == {"A": PlayerScore(71.5, code), "B": PlayerScore(73, "mining_guild")}
+
+
+def test_full_unmi_and_short_code_as_player_name():
+    scores = parse_scores("cc 3 United Nations Mars Initiative @tr 1 THO".split())
+    assert scores == {"cc": PlayerScore(3, "unmi"), "tr": PlayerScore(1, "thorgate")}
 
 
 def test_parse_scores_with_corporations():
