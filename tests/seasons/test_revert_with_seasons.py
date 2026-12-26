@@ -33,6 +33,7 @@ class TestRevertWithSeasons:
             game_id,
             scores,
             ratings,
+            generations=10,
             season_number=None,
         )
 
@@ -62,6 +63,7 @@ class TestRevertWithSeasons:
             game1_id,
             scores1,
             ratings1,
+            generations=10,
             season_number=None,
         )
 
@@ -76,6 +78,7 @@ class TestRevertWithSeasons:
             game2_id,
             scores2,
             ratings2,
+            generations=10,
             season_number=None,
         )
 
@@ -123,6 +126,7 @@ class TestChangelogWithSeasons:
             game_id,
             scores,
             ratings,
+            generations=10,
             season_number=None,
         )
 
@@ -156,6 +160,7 @@ class TestChangelogWithSeasons:
             game_id,
             scores,
             ratings,
+            generations=10,
             season_number=None,
         )
 

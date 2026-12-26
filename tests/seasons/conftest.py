@@ -136,6 +136,7 @@ def legacy_db(db_pool):
 @pytest.fixture()
 def migrated_db(legacy_db):
     db.with_pool(legacy_db, _run_sql_file, "migrations/V05__plain_player_names.sql")
+    db.with_pool(legacy_db, _run_sql_file, "migrations/V06__game_details.sql")
     return legacy_db
 
 

@@ -1,3 +1,5 @@
+from datetime import date
+
 import psycopg2.extensions
 import psycopg2.extras
 
@@ -71,16 +73,29 @@ def save_game_results(
     group_id: str,
     game_id: str,
     scores: dict,
-    ratings: dict,
+    ratings: dict | None,
     season_number: int | None = None,
+    *,
+    generations: int,
+    played_on: date | None = None,
 ):
+    """Store the game atomically. None for ratings means an unrated game."""
+    if not isinstance(generations, int) or generations < 1:
+        raise ValueError("A positive generation count is required")
     with connection.cursor() as cursor:
-        cursor.execute(GAMES_SQL["INSERT_GAME"], (group_id, game_id))
+        cursor.execute(
+            GAMES_SQL["INSERT_GAME"],
+            (group_id, game_id, played_on, ratings is not None, generations),
+        )
 
         score_rows = [
             (group_id, game_id, user_id, score) for (user_id, score) in scores.items()
         ]
         psycopg2.extras.execute_values(cursor, GAMES_SQL["INSERT_SCORES"], score_rows)
+
+        if ratings is None:
+            connection.commit()
+            return
 
         rating_rows = [
             (group_id, user_id, rating, season_number)
@@ -125,7 +140,7 @@ def revert_last_game(
     group_id: str,
     season_number: int | None = None,
 ):
-    """Revert the last game's rating changes for the given group.
+    """Undo the latest entry, returning None for an unrated game and {} for no game.
 
     This will:
     - Find the latest game in the group
@@ -139,7 +154,13 @@ def revert_last_game(
         if last_game_row is None:
             return {}
 
-        game_id = last_game_row[0]
+        game_id, is_rated, _ = last_game_row
+        if not is_rated:
+            # There is no matching changelog. Its latest rows belong to an older game.
+            cursor.execute(GAMES_SQL["DELETE_GAME_SCORES"], (group_id, game_id))
+            cursor.execute(GAMES_SQL["DELETE_GAME"], (group_id, game_id))
+            connection.commit()
+            return None
 
         # Get participants of the last game
         cursor.execute(GAMES_SQL["RETRIEVE_GAME_PARTICIPANTS"], (group_id, game_id))
@@ -276,12 +297,12 @@ def end_season(
         if latest_season_row:
             latest_season_created_at = latest_season_row[1]
             cursor.execute(
-                "SELECT COUNT(*) FROM rating.games WHERE group_id = %s AND created_at > %s",
+                "SELECT COUNT(*) FROM rating.games WHERE group_id = %s AND is_rated AND created_at > %s",
                 (group_id, latest_season_created_at),
             )
         else:
             cursor.execute(
-                "SELECT COUNT(*) FROM rating.games WHERE group_id = %s", (group_id,)
+                "SELECT COUNT(*) FROM rating.games WHERE group_id = %s AND is_rated", (group_id,)
             )
         games_count = cursor.fetchone()[0]
 
@@ -328,15 +349,7 @@ def get_last_game_created_at(connection: psycopg2.extensions.connection, group_i
     with connection.cursor() as cursor:
         cursor.execute(GAMES_SQL["RETRIEVE_LAST_GAME"], (group_id,))
         row = cursor.fetchone()
-        if row:
-            # Need to get created_at, so fetch it separately
-            cursor.execute(
-                "SELECT created_at FROM rating.games WHERE group_id = %s AND game_id = %s",
-                (group_id, row[0]),
-            )
-            ts_row = cursor.fetchone()
-            return ts_row[0] if ts_row else None
-        return None
+        return row[2] if row else None
 
 
 def get_season_results(

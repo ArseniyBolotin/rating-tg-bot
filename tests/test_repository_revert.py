@@ -21,9 +21,9 @@ class FakeCursor:
 
         # Simple routing based on query startswith; adjust to our SQL files
         q = " ".join(query.split()).lower()
-        if q.startswith("select game_id from rating.games"):
+        if q.startswith("select game_id, is_rated, created_at from rating.games"):
             # Return last game
-            self._last_game = ("g1",)
+            self._last_game = ("g1", True, None)
         elif q.startswith("select user_id from rating.game_scores"):
             # Return participants
             self._participants = [("@a",), ("@b",)]

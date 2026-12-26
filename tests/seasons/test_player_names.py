@@ -21,7 +21,7 @@ async def test_score_uses_one_history_with_or_without_at(migrated_db, first, sec
         bot=AsyncMock(), application=SimpleNamespace(bot_data={"db_pool": migrated_db})
     )
     for prefix in (first, second):
-        context.args = [prefix + "Alice", "3.3", prefix + "bob", "2.2", prefix + "cat", "1.1"]
+        context.args = ["9", prefix + "Alice", "3.3", prefix + "bob", "2.2", prefix + "cat", "1.1"]
         await main.score(update, context)
         text = context.bot.send_message.await_args.kwargs["text"]
         assert "@" not in text
@@ -41,9 +41,19 @@ async def test_score_uses_one_history_with_or_without_at(migrated_db, first, sec
 def test_migration_preserves_games_seasons_ratings_and_poll_accounts(legacy_db):
     conn = legacy_db.getconn()
     try:
-        db.save_game_results(conn, "g", "old", {"@Alice": 1}, {"@Alice": 1550})
-        db.end_season(conn, "g")
-        db.save_game_results(conn, "g", "new", {"@Alice": 2}, {"@Alice": 1510})
+        # Seed V04 directly. The current bot's writes require V06.
+        with conn, conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO rating.games(group_id, game_id) VALUES ('g','old'), ('g','new');
+                INSERT INTO rating.game_scores(group_id, game_id, user_id, score)
+                    VALUES ('g','old','@Alice',1), ('g','new','@Alice',2);
+                INSERT INTO rating.ratings_changelog(group_id, user_id, season_number, rating)
+                    VALUES ('g','@Alice',1,1550), ('g','@Alice',NULL,1510);
+                INSERT INTO rating.seasons(group_id, season_number, games_count) VALUES ('g',1,1);
+                INSERT INTO rating.season_results(group_id, season_number, user_id, rating)
+                    VALUES ('g',1,'@Alice',1550);
+                INSERT INTO rating.ratings(group_id, user_id, rating) VALUES ('g','@Alice',1510);
+            """)
         db.upsert_poll_answer(conn, "p", "42", "@Alice", True)
         db.upsert_poll_answer(conn, "p", "43", None, False)
         with conn, conn.cursor() as cur:
@@ -75,8 +85,14 @@ def test_migration_preserves_games_seasons_ratings_and_poll_accounts(legacy_db):
 def test_conflicting_ratings_abort_migration_without_losing_data(legacy_db):
     conn = legacy_db.getconn()
     try:
-        db.save_game_results(conn, "g", "first", {"@Alice": 1}, {"@Alice": 1500})
-        db.save_game_results(conn, "g", "second", {"Alice": 2}, {"Alice": 1510})
+        with conn, conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO rating.games(group_id, game_id) VALUES ('g','first'), ('g','second');
+                INSERT INTO rating.game_scores(group_id, game_id, user_id, score)
+                    VALUES ('g','first','@Alice',1), ('g','second','Alice',2);
+                INSERT INTO rating.ratings(group_id, user_id, rating)
+                    VALUES ('g','@Alice',1500), ('g','Alice',1510);
+            """)
         with pytest.raises(psycopg2.errors.UniqueViolation), conn, conn.cursor() as cur:
             cur.execute(MIGRATION)
         assert db.get_chat_ratings(conn, "g") == {"@Alice": 1500, "Alice": 1510}

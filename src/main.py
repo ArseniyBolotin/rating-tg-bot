@@ -3,6 +3,8 @@ import logging
 import random
 import re
 import uuid
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from psycopg2 import pool
 from telegram import Update
@@ -54,8 +56,16 @@ def player_name(nickname: str) -> str:
     return nickname.lstrip("@")
 
 
+SCORE_HELP = (
+    "Укажите число поколений перед игроками (целое число больше нуля).\n"
+    "/score 10 Alice 67 Bob 64\n"
+    "Дату и пометку «нерейтинговая» можно добавить по отдельности или вместе.\n"
+    "/score 05.12.2026 10 нерейтинговая Alice 67 Bob 64"
+)
+
+
 def parse_scores(args: list[str] | None) -> dict[str, float]:
-    """Accept both /score player 10 and /score @player 10."""
+    """Parse the player / points pairs after the game details."""
     if not args:
         return {}
     if len(args) % 2:
@@ -70,9 +80,44 @@ def parse_scores(args: list[str] | None) -> dict[str, float]:
             raise ValueError(f"Игрок {name} указан дважды. Партия не сохранена.")
         try:
             scores[name] = float(value)
+            if not math.isfinite(scores[name]):
+                raise ValueError
         except ValueError:
             raise ValueError(f"Укажите очки игрока {name} числом.") from None
     return scores
+
+
+def parse_game(args: list[str] | None) -> tuple[int, date | None, bool, dict[str, float]]:
+    played_on = None
+    rated = True
+    fields = []
+    for token in args or ():
+        if token.casefold() in ("нерейтинговая", "--unrated"):
+            if not rated:
+                raise ValueError("Пометка «нерейтинговая» указана дважды.")
+            rated = False
+        elif re.fullmatch(r"[0-9]+[./-][0-9]+[./-][0-9]+", token):
+            if played_on is not None:
+                raise ValueError("Укажите только одну дату партии.")
+            try:
+                fmt = "%d.%m.%Y" if "." in token else "%Y-%m-%d"
+                played_on = datetime.strptime(token, fmt).date()
+            except ValueError:
+                raise ValueError("Проверьте дату партии. Формат ДД.ММ.ГГГГ или ГГГГ-ММ-ДД.") from None
+            if played_on > datetime.now(ZoneInfo("Europe/Moscow")).date():
+                raise ValueError("Дата партии не может быть в будущем.")
+        else:
+            fields.append(token)
+
+    if not fields or not re.fullmatch(r"[0-9]{1,10}", fields[0]):
+        raise ValueError(SCORE_HELP)
+    generations = int(fields[0])
+    if not 1 <= generations <= 2_147_483_647:
+        raise ValueError(SCORE_HELP)
+    scores = parse_scores(fields[1:])
+    if len(scores) < 2:
+        raise ValueError("Укажите хотя бы двух игроков и их очки.\n" + SCORE_HELP)
+    return generations, played_on, rated, scores
 
 
 def build_poll_question(args: list[str] | None) -> str:
@@ -87,18 +132,16 @@ async def score(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     chat_id = str(update.effective_chat.id)
     try:
-        scores = parse_scores(context.args)
+        generations, played_on, rated, scores = parse_game(context.args)
     except ValueError as exc:
         await send_message(update, context, str(exc))
         return
-    if len(scores) < 2:
-        await send_message(update, context, "Укажите хотя бы двух игроков и их очки.")
-        return
-
     game_id = str(uuid.uuid4())
     db_pool = context.application.bot_data.get("db_pool")
-    ratings = db.with_pool(db_pool, db.get_ratings, chat_id, scores.keys())
-    new_ratings = MultiEloRS().calc_ratings(scores, ratings)
+    new_ratings = None
+    if rated:
+        ratings = db.with_pool(db_pool, db.get_ratings, chat_id, scores.keys())
+        new_ratings = MultiEloRS().calc_ratings(scores, ratings)
 
     # Changelog entries for the ongoing season are stored with season_number = NULL
     # They get assigned a season_number when end_season is called
@@ -110,18 +153,27 @@ async def score(update: Update, context: ContextTypes.DEFAULT_TYPE):
         scores,
         new_ratings,
         season_number=None,
+        generations=generations,
+        played_on=played_on,
     )
 
-    await send_message(
-        update,
-        context,
-        text="\n".join(
-            (
-                f"{user_id} {math.floor(ratings[user_id]) if user_id in ratings else '?'} -> {math.floor(rating)} ({math.floor(rating) - math.floor(ratings[user_id]) if user_id in ratings else '?'})"
-                for (user_id, rating) in new_ratings.items()
-            )
-        ),
-    )
+    details = [f"Поколений: {generations}"]
+    if played_on:
+        details.append(played_on.strftime("%d.%m.%Y"))
+    if new_ratings is None:
+        details.append("Нерейтинговая партия")
+        lines = [
+            f"{name} {points:g}"
+            for name, points in sorted(scores.items(), key=lambda item: -item[1])
+        ]
+    else:
+        lines = []
+        for name, rating in new_ratings.items():
+            old = math.floor(ratings[name]) if name in ratings else None
+            value = math.floor(rating)
+            change = value - old if old is not None else "?"
+            lines.append(f"{name} {old if old is not None else '?'} -> {value} ({change})")
+    await send_message(update, context, "\n".join([*lines, " · ".join(details)]))
 
 
 async def rating(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -234,6 +286,9 @@ async def revert(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Current season changelog entries have season_number = NULL
     previous = db.with_pool(db_pool, db.revert_last_game, chat_id, season_number=None)
 
+    if previous is None:
+        await send_message(update, context, "Нерейтинговая партия отменена. Рейтинг не изменился.")
+        return
     if not previous:
         await send_message(update, context, "Нет игр для отката")
         return

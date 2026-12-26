@@ -4,13 +4,15 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from src.config import load_config
-from src.main import rating, season
+from src.main import parse_game, rating, season
 
 assert os.geteuid() == 11001
 assert not Path("config.ini").exists()
 assert callable(rating) and callable(season)
 assert Path("src/repository/sql/ratings/retrieve_chat_ratings.sql").is_file()
-assert Path("migrations/V04__fix_changelog_trigger.sql").is_file()
+assert Path("migrations/V06__game_details.sql").is_file()
+generations, day, rated, scores = parse_game("29.02.2024 9 нерейтинговая A 2 B 1".split())
+assert generations == 9 and day.isoformat() == "2024-02-29" and not rated and len(scores) == 2
 for path in ("run_bot.py", "healthcheck.py"):
     compile(Path(path).read_text(), path, "exec")
 

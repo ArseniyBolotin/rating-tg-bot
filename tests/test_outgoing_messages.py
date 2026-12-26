@@ -21,7 +21,7 @@ def command(monkeypatch):
 @pytest.mark.asyncio
 async def test_score_looks_up_saves_and_sends_plain_names(command):
     update, context, with_pool = command
-    context.args = ["@Alice_1", "10", "Bob", "8"]
+    context.args = ["9", "@Alice_1", "10", "Bob", "8"]
     with_pool.side_effect = [{"Alice_1": 1500.0}, None]
 
     await main.score(update, context)
@@ -30,21 +30,54 @@ async def test_score_looks_up_saves_and_sends_plain_names(command):
     assert list(with_pool.call_args_list[0].args[3]) == ["Alice_1", "Bob"]
     assert scores == {"Alice_1": 10, "Bob": 8}
     assert ratings.keys() == scores.keys()
+    assert with_pool.call_args.kwargs["played_on"] is None
+    assert with_pool.call_args.kwargs["generations"] == 9
     lines = context.bot.send_message.await_args.kwargs["text"].splitlines()
     assert lines[0].startswith("Alice_1 1500 -> ")
     assert lines[1].startswith("Bob ? -> ")
+    assert lines[2] == "Поколений: 9"
 
 
 @pytest.mark.asyncio
 async def test_score_rejects_duplicate_player_before_writing(command):
     update, context, with_pool = command
-    context.args = ["@Alice_1", "10", "Bob", "8", "Alice_1", "7"]
+    context.args = ["10", "@Alice_1", "10", "Bob", "8", "Alice_1", "7"]
     await main.score(update, context)
 
     with_pool.assert_not_called()
     text = context.bot.send_message.await_args.kwargs["text"]
     assert "Alice_1 указан дважды" in text
     assert "@" not in text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prefix", [
+    "", "нерейтинговая", "01.03.2024", "0", "-2", "1.5", "2147483648",
+    "31.02.2024 9", "01.03.2024 9 02.03.2024", "9 2999-01-01",
+    "9 нерейтинговая --unrated", "10 11",
+])
+async def test_invalid_game_details_never_touch_db(command, prefix):
+    update, context, with_pool = command
+    context.args = prefix.split() + ["Alice", "10", "Bob", "8"]
+    await main.score(update, context)
+    with_pool.assert_not_called()
+    message = context.bot.send_message.await_args.kwargs["text"]
+    if not prefix:
+        assert "/score 10" in message and "поколений" in message
+
+
+@pytest.mark.asyncio
+async def test_unrated_without_date_skips_elo(command, monkeypatch):
+    update, context, with_pool = command
+    context.args = "10 Нерейтинговая @Alice 7.5 Bob 8".split()
+    monkeypatch.setattr(main, "MultiEloRS", Mock(side_effect=AssertionError))
+    await main.score(update, context)
+    assert with_pool.call_count == 1
+    assert with_pool.call_args.args[1] is main.db.save_game_results
+    assert with_pool.call_args.args[4:] == ({"Alice": 7.5, "Bob": 8}, None)
+    assert with_pool.call_args.kwargs["played_on"] is None
+    text = context.bot.send_message.await_args.kwargs["text"]
+    assert text == "Bob 8\nAlice 7.5\nПоколений: 10 · Нерейтинговая партия"
 
 
 @pytest.mark.asyncio

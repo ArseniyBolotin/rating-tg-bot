@@ -113,6 +113,7 @@ def migrated_db(db_pool):
         _run_sql_file(conn, "migrations/V03__seasons.sql")
         _run_sql_file(conn, "migrations/V04__fix_changelog_trigger.sql")
         _run_sql_file(conn, "migrations/V05__plain_player_names.sql")
+        _run_sql_file(conn, "migrations/V06__game_details.sql")
         yield db_pool
     finally:
         db_pool.putconn(conn)
