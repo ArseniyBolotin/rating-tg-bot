@@ -31,11 +31,11 @@ def without_mentions(text: str) -> str:
     return re.sub(r"(?<!\w)@+(?=\w)", "", text)
 
 
-async def send_message(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str):
+async def send_message(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str, *, start_arg=None):
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=without_mentions(text),
-        reply_markup=await rating_keyboard(update, context),
+        reply_markup=await rating_keyboard(update, context, start_arg=start_arg),
     )
 
 
@@ -43,8 +43,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await send_message(
         update,
         context,
-        "Откройте рейтинг под сообщением или в меню бота, "
-        "чтобы сравнить игроков на графике и посмотреть историю партий.",
+        "Кнопка под сообщением в группе открывает её рейтинг. "
+        "В меню бота можно выбрать одну из своих групп.",
+        start_arg=context.args[0] if context.args and len(context.args) == 1 else None,
     )
 
 

@@ -9,6 +9,10 @@ from telegram.error import NetworkError
 from src import main, rating_button
 
 
+# Shared test vector with the Mini App server.
+GROUP_KEY = "rating_0ae0d7b6a187a38b17d0e4f58954856d"
+
+
 def profile(enabled):
     return User(
         id=42, first_name="Bot", username="test_bot",
@@ -19,6 +23,7 @@ def profile(enabled):
 @pytest.fixture
 def command(monkeypatch):
     bot = AsyncMock()
+    bot.token = "test:bot"
     bot.bot = bot.get_me.return_value = profile(False)
     bot.get_chat_menu_button.return_value = MenuButtonWebApp(
         text="Рейтинг", web_app=WebAppInfo("https://example.org/ratings/")
@@ -62,7 +67,7 @@ async def test_group_messages_errors_and_polls_use_links(command, kind, enabled)
     update.effective_chat = Chat(id=-123, type=kind)
     ctx.bot.get_me.return_value = profile(enabled)
     param = "startapp" if enabled else "start"
-    expected = {"url": f"https://t.me/test_bot?{param}=rating"}
+    expected = {"url": f"https://t.me/test_bot?{param}={GROUP_KEY}"}
 
     await main.rating(update, ctx)
     assert button(ctx.bot.send_message) == expected
@@ -84,7 +89,36 @@ async def test_group_switches_to_main_app_and_keeps_link_on_timeout(command, mon
     monkeypatch.setattr(rating_button, "monotonic", iter([100, 161, 222]).__next__)
     for param in ("start", "startapp", "startapp"):
         await main.rating(update, ctx)
-        assert button(ctx.bot.send_message) == {"url": f"https://t.me/test_bot?{param}=rating"}
+        assert button(ctx.bot.send_message) == {"url": f"https://t.me/test_bot?{param}={GROUP_KEY}"}
+
+
+@pytest.mark.asyncio
+async def test_cached_profile_does_not_bind_different_chats(command):
+    update, ctx = command
+    ctx.bot.get_me.return_value = profile(True)
+    links = []
+    for chat_id in (-123, -1005467890234, -123):
+        update.effective_chat = Chat(id=chat_id, type=ChatType.SUPERGROUP)
+        await main.rating(update, ctx)
+        links.append(button(ctx.bot.send_message)["url"])
+    assert links[0] == links[2] == f"https://t.me/test_bot?startapp={GROUP_KEY}"
+    assert links[1] == "https://t.me/test_bot?startapp=rating_44953ea888d6dce9871d96f913fbb03d"
+    ctx.bot.get_me.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_group_fallback_is_forwarded_only_by_private_start(command):
+    update, ctx = command
+    ctx.args = [GROUP_KEY]
+    await main.start(update, ctx)
+    base = "https://example.org/ratings/"
+    assert button(ctx.bot.send_message) == {"web_app": {"url": base + "?mars_group=" + GROUP_KEY}}
+    await main.rating(update, ctx)
+    assert button(ctx.bot.send_message) == {"web_app": {"url": base}}
+    ctx.args = [GROUP_KEY + "&other=1"]
+    await main.start(update, ctx)
+    assert button(ctx.bot.send_message) == {"web_app": {"url": base}}
+    ctx.bot.get_chat_menu_button.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -109,7 +143,7 @@ async def test_first_group_lookup_timeout_uses_initialized_bot(command):
     update.effective_chat = Chat(id=-123, type=ChatType.GROUP)
     ctx.bot.get_me.side_effect = NetworkError("offline")
     await main.rating(update, ctx)
-    assert button(ctx.bot.send_message) == {"url": "https://t.me/test_bot?start=rating"}
+    assert button(ctx.bot.send_message) == {"url": f"https://t.me/test_bot?start={GROUP_KEY}"}
 
 
 @pytest.mark.asyncio
